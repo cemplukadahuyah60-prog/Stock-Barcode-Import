@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stok Barcode">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f3f4f6">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAABdUlEQVR42u3VMQqAIBiA0Yzu4RY4Nbp0/C7Q2mlaQx2kwum98Q8V5MNCTHmCltkVIA7EgTgQB+JAHIgDcSAOxAHiQByIA3EgDsSBOBAH4kAcIA7EgTgQB+JAHIgDcSAOxAHiQByIA3EgDsSBOBAH4kAciAPEQb9lzDHXeRSTddvrr81h7cXazp0HHPHXzs+hlwO/FcSBOBAH4kAcIA7EgTgQB+JAHIgDcSAOxIE4QByIA3EgDsSBOBAH4kAciAPEgTgQB+JAHIgDcSAOxIE4QByIA3EgDsSBOBAH4kAciANxgDgQB+JAHIgDcSAOxIE4EAeIA3EgDsSBOBAH4kAciANxgDgQB+JAHIgDcSAOxIE4EAfiAHEgDsSBOBAH4kAciANxIA4QB+LgsxBTdgt4ORAH4kAciANxIA7EgTgQB4gDcSAOxIE4EAfiQByIA3GAOBAH4kAciANxIA7EgTgQB+IAcSAOxIE4EAfiQByIA3EgDhAHnW6KKCZn5wc1LAAAAABJRU5ErkJggg==">
+<title>Stok Barcode</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style type="text/tailwindcss">
+  @layer components {
+    .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 disabled:opacity-40; }
+    .btn-dark { @apply btn border-gray-800 bg-gray-800 text-white hover:bg-gray-700; }
+    .btn-light { @apply btn border-gray-300 bg-white text-gray-700 hover:bg-gray-100; }
+    .field { @apply w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-base focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300; }
+    .cell-input { @apply w-full min-w-0 bg-transparent px-2 py-2 text-base md:text-sm focus:bg-white focus:outline focus:outline-2 focus:outline-gray-700; }
+    .act { @apply h-9 min-w-[2.25rem] rounded border border-gray-300 bg-white px-2 text-sm font-semibold hover:bg-gray-100; }
+  }
+</style>
+<style>
+  [hidden] { display:none !important; }
+  /* iOS: layar berponi, tanpa zoom ganda, tampilan input seragam */
+  html { -webkit-text-size-adjust:100%; }
+  body { padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); padding-bottom:env(safe-area-inset-bottom); }
+  header { padding-top:env(safe-area-inset-top); }
+  button, label, summary, select { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  input { -webkit-appearance:none; appearance:none; }
+  #toast { bottom:calc(1rem + env(safe-area-inset-bottom)) !important; }
+  .sheet { width:100%; border-collapse:collapse; }
+  .sheet th, .sheet td { border:1px solid #d1d5db; }
+  .sheet th { background:#f3f4f6; position:sticky; top:0; z-index:1; font-size:.8rem; padding:.6rem .5rem; }
+  .sheet tbody tr:focus-within { background:#f9fafb; }
+  .sheet tr.flash { background:#e5e7eb; }
+  .bc { background:#fff; display:flex; justify-content:center; align-items:center; width:100%; min-height:64px; }
+  .bc svg { max-width:100%; height:auto; }
+
+  /* HP: setiap baris menjadi kotak sel, tanpa geser ke samping */
+  @media (max-width:767px) {
+    .sheet, .sheet tbody { display:block; }
+    .sheet thead { display:none; }
+    .sheet tr { display:grid; grid-template-columns:3rem minmax(0,1fr) minmax(0,1fr);
+      grid-template-areas:"no code code" "no bc bc" "no kode stok" "no aksi aksi";
+      border:1px solid #9ca3af; margin-bottom:.6rem; background:#fff; }
+    .sheet td { display:block; }
+    .sheet td[data-label]::before { content:attr(data-label); display:block; padding:.25rem .5rem 0; font-size:.7rem; font-weight:700; color:#6b7280; }
+    .c-no { grid-area:no; background:#f3f4f6; }
+    .c-code { grid-area:code; } .c-bc { grid-area:bc; } .c-kode { grid-area:kode; } .c-stok { grid-area:stok; } .c-aksi { grid-area:aksi; }
+  }
+</style>
+</head>
+<body class="min-h-screen bg-gray-100 text-gray-800 antialiased">
+
+<div id="libWarn" hidden class="bg-gray-900 px-4 py-2 text-center text-sm text-white"></div>
+<div id="iosHint" hidden class="flex items-start justify-between gap-3 bg-gray-800 px-4 py-2 text-sm text-white">
+  <p>Di iPhone/iPad: ketuk tombol <b>Bagikan</b> (kotak berpanah) → <b>Tambah ke Layar Utama</b> agar aplikasi terbuka layar penuh dan data lebih awet.</p>
+  <button id="iosHintClose" class="shrink-0 rounded border border-gray-500 px-2 py-1 font-semibold" aria-label="Tutup petunjuk">Tutup</button>
+</div>
+
+<header class="border-b border-gray-300 bg-white">
+  <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+    <div>
+      <h1 class="text-xl font-bold">Stok Barcode</h1>
+      <p id="summary" class="text-sm text-gray-500"></p>
+    </div>
+    <button id="btnSound" class="btn-light">Suara: Aktif</button>
+  </div>
+</header>
+
+<main class="mx-auto max-w-6xl space-y-3 px-4 py-4">
+  <section class="rounded-lg border border-gray-300 bg-white p-3">
+    <form id="scanForm" class="flex flex-col gap-2 sm:flex-row" autocomplete="off">
+      <input id="scanInput" class="field flex-1 font-mono" placeholder="Scan / ketik barcode atau kode barang" autofocus autocapitalize="off" spellcheck="false" aria-label="Barcode atau kode barang">
+      <button class="btn-dark">Submit</button>
+      <button type="button" id="btnCamera" class="btn-light">📷 Scan Kamera</button>
+      <label class="btn-light cursor-pointer">Foto Barcode<input id="photoInput" type="file" accept="image/*" capture="environment" class="sr-only"></label>
+    </form>
+    <div id="cameraPanel" hidden class="mt-3 rounded-md bg-gray-100 p-3">
+      <div id="reader" class="mx-auto w-full max-w-md overflow-hidden rounded-md"></div>
+      <p id="cameraMsg" class="mt-2 text-center text-sm text-gray-600"></p>
+      <div class="mt-2 text-center"><button id="btnStop" class="btn-light">Tutup kamera</button></div>
+    </div>
+  </section>
+
+  <div class="flex flex-col gap-2 md:flex-row md:items-center">
+    <input id="search" type="search" class="field md:max-w-xs" placeholder="Cari barcode / kode barang" aria-label="Cari">
+    <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap md:ml-auto">
+      <button id="btnAdd" class="btn-light">+ Baris Baru</button>
+      <label class="btn-light cursor-pointer">Import Data<input id="importInput" type="file" accept=".xlsx,.xls,.csv" class="sr-only"></label>
+      <button id="btnTemplate" class="btn-light">Template Import</button>
+      <button id="btnXlsx" class="btn-dark">Export Excel (.xlsx)</button>
+      <button id="btnCsv" class="btn-light">Export CSV (.csv)</button>
+      <button id="btnReset" class="btn-light">Reset Data</button>
+    </div>
+  </div>
+
+  <section class="md:max-h-[70vh] md:overflow-auto md:border md:border-gray-300 md:bg-white">
+    <table class="sheet">
+      <thead>
+        <tr><th class="w-14">No</th><th>Barcode</th><th class="w-72">Tampilan Barcode</th><th>Kode Barang</th><th class="w-28">Stok</th><th class="w-60">Aksi</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" hidden class="border border-gray-300 bg-white p-8 text-center text-gray-500"></p>
+  </section>
+  <p class="text-xs text-gray-500">Klik sel Barcode, Kode Barang, atau Stok untuk mengedit langsung. Tekan Enter untuk pindah ke baris bawah. Klik gambar barcode untuk memperbesar.</p>
+</main>
+
+<div id="modal" hidden class="fixed inset-0 z-40 flex items-end justify-center bg-gray-900/60 sm:items-center sm:p-4">
+  <div id="modalBox" role="dialog" aria-modal="true" style="max-height:92dvh" class="max-h-[92vh] w-full overflow-y-auto rounded-t-xl bg-white p-5 sm:max-w-md sm:rounded-xl"></div>
+</div>
+<div id="toast" hidden role="status" class="fixed bottom-4 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 rounded-md bg-gray-900 px-4 py-3 text-sm font-semibold text-white shadow-lg"></div>
+<div id="photoReader" aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:800px;height:600px"></div>
+
+<script>
+'use strict';
+const KEY = 'stokBarcode.v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+const UA = navigator.userAgent;
+const isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+// Browser di dalam aplikasi (WhatsApp, Instagram, Facebook, Line, dll.) memblokir kamera
+const inAppBrowser = /FBAN|FBAV|Instagram|Line\/|MicroMessenger|WhatsApp|Snapchat|TikTok|GSA\//i.test(UA);
+
+let items = [];   // {id, barcode, kode, stok}
+let sound = true;
+
+/* ---------- Penyimpanan ---------- */
+function load() {
+  try {
+    const data = JSON.parse(localStorage.getItem(KEY) || '[]');
+    items = Array.isArray(data) ? data : [];
+  } catch (e) { items = []; toast('Data tersimpan tidak bisa dibaca'); }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(items)); }
+  catch (e) { toast('Gagal menyimpan di browser ini. Segera Export Excel!'); }
+  updateSummary();
+}
+
+/* ---------- Util ---------- */
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 2800);
+}
+const parseStock = v => /^\d+$/.test(String(v).trim()) ? Number(String(v).trim()) : null;
+const byBarcode = code => items.find(i => i.barcode === code)
+  // UPC-A (12 digit) sering terbaca kamera sebagai EAN-13 berawalan 0
+  || (/^0\d{12}$/.test(code) ? items.find(i => i.barcode === code.slice(1)) : undefined)
+  || (/^\d{12}$/.test(code) ? items.find(i => i.barcode === '0' + code) : undefined);
+function updateSummary() {
+  const total = items.reduce((sum, i) => sum + i.stok, 0);
+  $('summary').textContent = `${items.length.toLocaleString('id-ID')} item • total stok ${total.toLocaleString('id-ID')}`;
+}
+
+/* ---------- Suara ---------- */
+let audio;
+function unlockAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) {}
+}
+function beep(ok = true) {
+  if (!sound) return;
+  unlockAudio();
+  if (!audio) return;
+  const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+  osc.type = 'square';
+  osc.frequency.value = ok ? 1250 : 300;
+  gain.gain.setValueAtTime(0.12, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + (ok ? 0.12 : 0.3));
+  osc.connect(gain); gain.connect(audio.destination);
+  osc.start(t); osc.stop(t + (ok ? 0.12 : 0.3));
+}
+
+/* ---------- Barcode ---------- */
+function drawBarcode(box, code, options = {}) {
+  box.innerHTML = '<svg></svg>';
+  const svg = box.firstChild;
+  let ok = !!window.JsBarcode;
+  if (ok) {
+    try {
+      JsBarcode(svg, code, { format: 'CODE128', width: 2, height: 46, margin: 10, displayValue: false, background: '#fff', lineColor: '#000', valid: v => ok = v, ...options });
+      const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+      if (w && h) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    } catch (e) { ok = false; }
+  }
+  if (!ok) box.innerHTML = '<span class="p-2 text-center text-xs text-gray-500">Barcode tidak bisa digambar</span>';
+}
+// Digambar saat terlihat saja agar data banyak tetap lancar
+const observer = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(e => {
+  if (!e.isIntersecting) return;
+  observer.unobserve(e.target);
+  const it = items.find(i => i.id === e.target.closest('tr').dataset.id);
+  if (it) drawBarcode(e.target, it.barcode);
+}), { rootMargin: '300px' }) : null;
+
+/* ---------- Tabel ---------- */
+function rowHtml(it) {
+  return `<tr data-id="${it.id}">
+    <td class="c-no p-2 text-center text-sm text-gray-500">${items.indexOf(it) + 1}</td>
+    <td class="c-code" data-label="Barcode"><input class="cell-input font-mono" data-field="barcode" value="${esc(it.barcode)}" aria-label="Barcode"></td>
+    <td class="c-bc" data-label="Tampilan Barcode"><button class="bc" data-act="zoom" aria-label="Perbesar barcode"></button></td>
+    <td class="c-kode" data-label="Kode Barang"><input class="cell-input" data-field="kode" value="${esc(it.kode)}" aria-label="Kode Barang"></td>
+    <td class="c-stok" data-label="Stok"><input class="cell-input text-right font-bold" data-field="stok" inputmode="numeric" value="${it.stok}" aria-label="Stok"></td>
+    <td class="c-aksi p-1.5"><div class="flex justify-center gap-1">
+      <button class="act" data-act="plus" aria-label="Tambah stok">+</button>
+      <button class="act" data-act="minus" aria-label="Kurangi stok">−</button>
+      <button class="act" data-act="edit">Edit</button>
+      <button class="act" data-act="delete">Hapus</button>
+    </div></td>
+  </tr>`;
+}
+
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const list = items.filter(i => !q || i.barcode.toLowerCase().includes(q) || i.kode.toLowerCase().includes(q));
+  if (observer) observer.disconnect();
+  $('rows').innerHTML = list.map(rowHtml).join('');
+  $('empty').hidden = list.length > 0;
+  $('empty').textContent = items.length ? 'Tidak ada data yang cocok dengan pencarian.' : 'Belum ada data. Scan atau ketik barcode di atas untuk mulai.';
+  $('rows').querySelectorAll('.bc').forEach(box => {
+    if (observer) observer.observe(box);
+    else drawBarcode(box, items.find(i => i.id === box.closest('tr').dataset.id).barcode);
+  });
+  updateSummary();
+}
+
+const rowOf = it => $('rows').querySelector(`tr[data-id="${it.id}"]`);
+/** Perbarui satu baris tanpa menggambar ulang tabel, agar klik tidak hilang saat mengedit sel. */
+function updateRow(it, redraw) {
+  const row = rowOf(it);
+  if (!row) return;
+  row.querySelectorAll('[data-field]').forEach(input => input.value = it[input.dataset.field]);
+  if (redraw) drawBarcode(row.querySelector('.bc'), it.barcode);
+}
+function highlight(it) {
+  if (!rowOf(it)) { $('search').value = ''; render(); }
+  const row = rowOf(it);
+  row.classList.add('flash');
+  row.scrollIntoView({ block: 'nearest' });
+  setTimeout(() => row.classList.remove('flash'), 1200);
+}
+
+function setStock(it, value) {
+  it.stok = Math.max(0, value);
+  save(); updateRow(it);
+}
+
+/* ---------- Modal ---------- */
+const modalOpen = () => !$('modal').hidden;
+function openModal(html) { $('modalBox').innerHTML = html; $('modal').hidden = false; }
+function closeModal() {
+  $('modal').hidden = true;
+  $('modalBox').innerHTML = '';
+  focusScan();
+}
+function focusScan() {
+  // Di HP tidak dipaksa fokus agar keyboard tidak terus muncul
+  if (window.matchMedia('(pointer: fine)').matches) $('scanInput').focus({ preventScroll: true });
+}
+
+function itemForm(it, barcode = '') {
+  const isNew = !it;
+  openModal(`
+    <h2 class="text-lg font-bold">${isNew ? (barcode ? 'Barcode baru' : 'Tambah barang') : 'Edit barang'}</h2>
+    <form id="itemForm" class="mt-3 space-y-3" autocomplete="off">
+      <label class="block text-sm font-semibold">Barcode<input id="fBarcode" class="field mt-1 font-mono" value="${esc(it ? it.barcode : barcode)}" required></label>
+      <label class="block text-sm font-semibold">Kode Barang<input id="fKode" class="field mt-1" value="${esc(it ? it.kode : '')}" placeholder="Kosongkan = sama dengan barcode"></label>
+      <label class="block text-sm font-semibold">Stok ${isNew ? 'awal' : ''}<input id="fStok" class="field mt-1" inputmode="numeric" value="${it ? it.stok : 1}"></label>
+      <div class="flex justify-end gap-2"><button type="button" class="btn-light" data-close>Batal</button><button class="btn-dark">Simpan</button></div>
+    </form>`);
+  const first = $(isNew && !barcode ? 'fBarcode' : 'fKode');
+  first.focus(); first.select();
+  // Enter dari scanner di kolom barcode tidak langsung menyimpan
+  $('fBarcode').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('fKode').focus(); } };
+  $('itemForm').onsubmit = e => {
+    e.preventDefault();
+    const code = $('fBarcode').value.trim();
+    const kode = $('fKode').value.trim() || code;
+    const stok = parseStock($('fStok').value || '0');
+    if (!code) return toast('Barcode wajib diisi');
+    if (stok === null) return toast('Stok harus angka bulat 0 atau lebih');
+    if (items.some(i => i !== it && i.barcode === code)) return toast('Barcode itu sudah ada di tabel');
+    if (items.some(i => i !== it && i.barcode === kode && kode !== code)) return toast('Kode Barang itu adalah barcode barang lain. Cek lagi.');
+    const target = it || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+    Object.assign(target, { barcode: code, kode, stok });
+    if (isNew) items.push(target);
+    save(); render(); closeModal(); highlight(target);
+    toast(isNew ? 'Barang ditambahkan' : 'Perubahan disimpan');
+  };
+}
+
+function confirmBox(title, text, label, run) {
+  openModal(`<h2 class="text-lg font-bold">${esc(title)}</h2><p class="mt-2 text-gray-600">${esc(text)}</p>
+    <div class="mt-4 flex justify-end gap-2"><button class="btn-light" data-close>Batal</button><button class="btn-dark" id="yes">${esc(label)}</button></div>`);
+  $('yes').onclick = () => { closeModal(); run(); };
+}
+
+function zoom(it) {
+  openModal(`<h2 class="text-lg font-bold">${esc(it.kode)}</h2>
+    <div id="bigBc" class="bc mt-3" style="min-height:180px"></div>
+    <p class="mt-2 break-all text-center font-mono text-lg font-bold">${esc(it.barcode)}</p>
+    <button class="btn-light mt-4 w-full" data-close>Tutup</button>`);
+  drawBarcode($('bigBc'), it.barcode, { width: 3, height: 120, margin: 30 });
+  const svg = $('bigBc').querySelector('svg');
+  if (svg) svg.style.width = '100%';
+}
+
+/* ---------- Scan ---------- */
+function handleCode(raw) {
+  const code = String(raw).trim();
+  if (!code) return;
+  // Simpan dulu sel yang sedang diedit
+  if (document.activeElement?.dataset.field) document.activeElement.blur();
+  let it = byBarcode(code);
+  if (!it) {
+    const sameKode = items.filter(i => i.kode.toLowerCase() === code.toLowerCase());
+    if (sameKode.length === 1) it = sameKode[0];
+  }
+  if (!it) { beep(false); itemForm(null, code); return; }
+  beep();
+  setStock(it, it.stok + 1);
+  highlight(it);
+  toast(`+1 ${it.kode} → stok ${it.stok}`);
+}
+
+/* ---------- Kamera ---------- */
+let scanner = null, busy = false, seen = { text: '', at: 0 };
+function formats() {
+  const F = window.Html5QrcodeSupportedFormats;
+  return F ? [F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE] : undefined;
+}
+async function startCamera() {
+  if (busy || scanner) return;
+  $('cameraPanel').hidden = false;
+  const msg = $('cameraMsg');
+  if (!window.Html5Qrcode) return msg.textContent = 'Library kamera gagal dimuat. Periksa internet lalu muat ulang.';
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return msg.textContent = 'Kamera langsung butuh alamat https:// atau localhost. Pakai tombol "Foto Barcode".';
+  busy = true;
+  msg.textContent = 'Membuka kamera… izinkan akses bila diminta.';
+  try {
+    scanner = new Html5Qrcode('reader', { formatsToSupport: formats(), verbose: false });
+    await scanner.start(
+      { facingMode: 'environment' },
+      { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(h * 0.6, w * 0.5)) }) },
+      text => {
+        // Barcode yang terus terlihat hanya dihitung sekali
+        const now = Date.now(), same = text === seen.text && now - seen.at < 1500;
+        seen = { text, at: now };
+        if (!same && !modalOpen()) handleCode(text);
+      },
+      () => {}
+    );
+    msg.textContent = 'Posisikan barcode di dalam kotak.';
+  } catch (e) {
+    scanner = null;
+    msg.textContent = inAppBrowser ? 'Browser di dalam aplikasi ini memblokir kamera. Buka alamat ini lewat Safari/Chrome, atau pakai "Foto Barcode".'
+      : isIOS ? 'Kamera tidak bisa dibuka. Izinkan kamera: Pengaturan → Safari → Kamera, atau pakai "Foto Barcode".'
+      : 'Kamera tidak bisa dibuka. Periksa izin kamera, atau pakai "Foto Barcode".';
+  }
+  busy = false;
+}
+async function stopCamera() {
+  if (busy) return false;
+  if (scanner) {
+    try { await scanner.stop(); scanner.clear(); } catch (e) {}
+    scanner = null;
+  }
+  $('cameraPanel').hidden = true;
+  return true;
+}
+async function scanPhoto(file) {
+  if (!window.Html5Qrcode) return toast('Library kamera gagal dimuat');
+  if (!(await stopCamera())) return;
+  const reader = new Html5Qrcode('photoReader', { formatsToSupport: formats(), verbose: false });
+  try { handleCode(await reader.scanFile(file, false)); }
+  catch (e) { beep(false); toast('Barcode tidak terbaca. Foto lebih dekat dan terang.'); }
+  finally { try { reader.clear(); } catch (e) {} }
+}
+
+/* ---------- Export ---------- */
+/** iOS/iPadOS: unduhan biasa sering gagal (terutama dari Layar Utama), jadi pakai menu Bagikan → Simpan ke Berkas. */
+function saveBook(wb, name, type) {
+  if (isIOS && navigator.share && navigator.canShare) {
+    try {
+      const bytes = XLSX.write(wb, { bookType: type, type: 'array' });
+      const mime = type === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      const file = new File([bytes], name, { type: mime });
+      if (navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: name }).then(() => toast('File dibagikan/disimpan'), e => {
+          if (e && e.name !== 'AbortError') XLSX.writeFile(wb, name, { bookType: type });
+        });
+        return;
+      }
+    } catch (e) { /* lanjut ke unduhan biasa */ }
+  }
+  XLSX.writeFile(wb, name, { bookType: type });
+}
+
+function exportFile(type) {
+  if (!window.XLSX) return toast('Library Excel gagal dimuat. Periksa internet.');
+  if (!items.length) return toast('Belum ada data untuk di-export');
+  const ws = XLSX.utils.aoa_to_sheet([['No', 'Barcode', 'Kode Barang', 'Stok'], ...items.map((it, i) => [i + 1, it.barcode, it.kode, it.stok])]);
+  // Barcode & kode dipaksa teks: nol di depan aman, tidak jadi 8,99E+12
+  items.forEach((_, i) => ['B', 'C'].forEach(col => { const cell = ws[col + (i + 2)]; cell.t = 's'; cell.z = '@'; }));
+  ws['!cols'] = [{ wch: 6 }, { wch: 22 }, { wch: 22 }, { wch: 10 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Stok');
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  saveBook(wb, `stok-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${type}`, type);
+}
+
+/* ---------- Import ---------- */
+const HEADERS = ['Barcode', 'Kode Barang', 'Stok'];
+const ALIAS = {
+  barcode: ['barcode', 'kodebarcode', 'ean', 'upc'],
+  kode: ['kodebarang', 'kode', 'sku', 'kodeitem'],
+  stok: ['stok', 'stock', 'qty', 'jumlah', 'stoksistem']
+};
+const normHead = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Isi sel sebagai teks. Angka dibaca dari nilai asli, bukan tampilan "8,99E+12". */
+function cellText(cell) {
+  if (!cell || cell.v === undefined || cell.v === null || cell.t === 'e') return '';
+  if (cell.t === 'n') {
+    // Format seperti "0000000" berarti nol di depan sengaja dipertahankan
+    if (/^0{2,}$/.test(String(cell.z || '')) && cell.w) return cell.w.trim();
+    return Number.isInteger(cell.v) ? cell.v.toLocaleString('fullwide', { useGrouping: false }) : String(cell.v);
+  }
+  return String(cell.v).trim();
+}
+
+function parseSheet(ws) {
+  if (!ws || !ws['!ref']) throw new Error('File kosong.');
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  const at = (r, c) => ws[XLSX.utils.encode_cell({ r, c })];
+  let headRow = -1, col = {};
+  for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 15) && headRow < 0; r++) {
+    const heads = [];
+    for (let c = range.s.c; c <= range.e.c; c++) heads.push({ c, key: normHead(cellText(at(r, c))) });
+    const found = {};
+    for (const [field, names] of Object.entries(ALIAS)) {
+      for (const name of names) { const h = heads.find(x => x.key === name); if (h) { found[field] = h.c; break; } }
+    }
+    if (found.barcode !== undefined) { headRow = r; col = found; }
+  }
+  if (headRow < 0) throw new Error('Kolom "Barcode" tidak ditemukan. Gunakan Template Import.');
+  const map = new Map(), rep = { noCode: 0, sci: 0, long: 0, dup: 0, badStock: 0 };
+  for (let r = headRow + 1; r <= range.e.r; r++) {
+    const get = f => col[f] === undefined ? '' : cellText(at(r, col[f]));
+    const barcode = get('barcode').replace(/^="(.*)"$/, '$1').replace(/^'/, '');
+    if (!barcode && !get('kode') && !get('stok')) continue;
+    if (!barcode) { rep.noCode++; continue; }
+    // Teks seperti 8,99E+12 sudah kehilangan digit di file asalnya: tidak bisa dipulihkan
+    if (/^\d+([.,]\d+)?E\+\d+$/i.test(barcode)) { rep.sci++; continue; }
+    const cell = at(r, col.barcode);
+    if (cell && cell.t === 'n' && Math.abs(cell.v) >= 1e15) { rep.long++; continue; }
+    let stok = 0;
+    const sc = col.stok === undefined ? null : at(r, col.stok);
+    if (sc && sc.v !== '' && sc.v !== undefined) {
+      const raw = sc.t === 'n' ? sc.v : Number(String(sc.v).trim().replace(/\./g, '').replace(',', '.'));
+      if (Number.isInteger(raw) && raw >= 0) stok = raw; else rep.badStock++;
+    }
+    if (map.has(barcode)) rep.dup++;
+    map.set(barcode, { barcode, kode: get('kode') || barcode, stok });
+  }
+  return { rows: [...map.values()], rep };
+}
+
+function importNotes(r) {
+  return [
+    r.sci && `${r.sci} baris dilewati: barcode sudah berubah jadi notasi ilmiah (E+) di file. Format kolom Barcode sebagai Teks lalu isi ulang.`,
+    r.long && `${r.long} baris dilewati: barcode lebih dari 15 digit tersimpan sebagai angka. Format kolom sebagai Teks.`,
+    r.noCode && `${r.noCode} baris tanpa barcode dilewati.`,
+    r.dup && `${r.dup} barcode ganda dalam file: baris terakhir yang dipakai.`,
+    r.badStock && `${r.badStock} stok bukan angka bulat 0 atau lebih: dianggap 0.`
+  ].filter(Boolean);
+}
+
+function applyImport(rows, rep, mode) {
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  if (mode === 'replace') items = rows.map(r => ({ id: newId(), ...r }));
+  else {
+    for (const row of rows) {
+      const old = items.find(i => i.barcode === row.barcode);
+      if (!old) items.push({ id: newId(), ...row });
+      else if (mode === 'add') old.stok += row.stok;
+      else Object.assign(old, row);
+    }
+  }
+  $('search').value = '';
+  save(); render();
+  const notes = importNotes(rep);
+  if (notes.length) openModal(`<h2 class="text-lg font-bold">Import selesai</h2><p class="mt-2 font-semibold">${rows.length} barang dibaca.</p>
+    <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-600">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+    <button class="btn-dark mt-4 w-full" data-close>Mengerti</button>`);
+  else toast(`${rows.length} barang berhasil di-import`);
+}
+
+async function importFile(file) {
+  if (!window.XLSX) return toast('Library Excel gagal dimuat. Periksa internet.');
+  try {
+    // CSV dibaca mentah agar barcode tetap teks (nol di depan & digit panjang aman)
+    const wb = /\.csv$/i.test(file.name)
+      ? XLSX.read((await file.text()).replace(/^\uFEFF/, ''), { type: 'string', raw: true })
+      : XLSX.read(await file.arrayBuffer(), { type: 'array', cellNF: true });
+    const { rows, rep } = parseSheet(wb.Sheets[wb.SheetNames[0]]);
+    if (!rows.length) throw new Error(importNotes(rep)[0] || 'Tidak ada baris data di file.');
+    if (!items.length) return applyImport(rows, rep, 'replace');
+    const clash = rows.filter(r => items.some(i => i.barcode === r.barcode)).length;
+    openModal(`<h2 class="text-lg font-bold">Import data</h2>
+      <p class="mt-2 text-gray-600">${rows.length} barang di file, ${clash} barcodenya sudah ada di tabel (${items.length} barang).</p>
+      <div class="mt-4 flex flex-col gap-2">
+        <button class="btn-dark" data-mode="add">Gabungkan: stok di file DITAMBAHKAN ke stok tabel</button>
+        <button class="btn-light" data-mode="update">Gabungkan: stok & kode dari file MENGGANTI yang ada</button>
+        <button class="btn-light" data-mode="replace">Ganti semua data dengan isi file</button>
+        <button class="btn-light" data-close>Batal</button>
+      </div>`);
+    $('modalBox').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { closeModal(); applyImport(rows, rep, b.dataset.mode); });
+  } catch (e) { beep(false); toast('Import gagal: ' + e.message); }
+}
+
+function downloadTemplate() {
+  if (!window.XLSX) return toast('Library Excel gagal dimuat. Periksa internet.');
+  const rows = [['8992761002015', 'TEH-BOTOL-450', 24], ['0012345678905', 'SABUN-STR-01', 15], ['SKU-PITA-001', 'PITA-PINK', 10]];
+  const blank = 200;
+  const ws = XLSX.utils.aoa_to_sheet([HEADERS, ...rows]);
+  // Kolom Barcode & Kode Barang dipaksa Teks, termasuk 200 baris kosong untuk diisi
+  for (let r = 1; r <= rows.length + blank; r++) ['A', 'B'].forEach(c => { const k = c + (r + 1); ws[k] = r <= rows.length ? { t: 's', v: String(rows[r - 1][c === 'A' ? 0 : 1]), z: '@' } : { t: 's', v: '', z: '@' }; });
+  ws['!ref'] = `A1:C${rows.length + blank + 1}`;
+  ws['!cols'] = [{ wch: 22 }, { wch: 22 }, { wch: 10 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Stok');
+  XLSX.writeFile(wb, 'template-import-stok.xlsx');
+}
+
+/* ---------- Event ---------- */
+$('scanForm').onsubmit = e => {
+  e.preventDefault();
+  const value = $('scanInput').value;
+  $('scanInput').value = '';
+  handleCode(value);
+};
+
+$('rows').addEventListener('click', e => {
+  const button = e.target.closest('[data-act]');
+  if (!button) return;
+  const it = items.find(i => i.id === button.closest('tr').dataset.id);
+  const act = button.dataset.act;
+  if (act === 'plus') setStock(it, it.stok + 1);
+  if (act === 'minus') setStock(it, it.stok - 1);
+  if (act === 'edit') itemForm(it);
+  if (act === 'zoom') zoom(it);
+  if (act === 'delete') confirmBox('Hapus barang?', `${it.kode} (${it.barcode}) akan dihapus.`, 'Hapus', () => { items = items.filter(i => i !== it); save(); render(); });
+});
+
+// Edit langsung di sel
+$('rows').addEventListener('change', e => {
+  const input = e.target;
+  const it = items.find(i => i.id === input.closest('tr').dataset.id);
+  const field = input.dataset.field, value = input.value.trim();
+  if (field === 'stok') {
+    const n = parseStock(value);
+    if (n === null) toast('Stok harus angka bulat 0 atau lebih');
+    else it.stok = n;
+  } else if (field === 'kode') {
+    it.kode = value || it.barcode;
+  } else if (!value || items.some(i => i !== it && i.barcode === value)) {
+    toast(value ? 'Barcode itu sudah ada di tabel' : 'Barcode tidak boleh kosong');
+  } else {
+    if (it.kode === it.barcode) it.kode = value;
+    it.barcode = value;
+  }
+  save(); updateRow(it, field === 'barcode');
+});
+$('rows').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.dataset.field) return;
+  e.preventDefault();
+  const next = e.target.closest('tr').nextElementSibling?.querySelector(`[data-field="${e.target.dataset.field}"]`);
+  if (next) { next.focus(); next.select(); } else focusScan();
+});
+
+document.addEventListener('click', e => {
+  unlockAudio();
+  if (e.target.closest('[data-close]') || e.target === $('modal')) closeModal();
+});
+document.addEventListener('keydown', e => {
+  unlockAudio();
+  if (e.key === 'Escape' && modalOpen()) return closeModal();
+  // Scanner USB tetap tertangkap walau kursor tidak di kolom scan
+  if (!modalOpen() && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) $('scanInput').focus();
+});
+
+$('btnCamera').onclick = () => scanner ? stopCamera() : startCamera();
+$('btnStop').onclick = stopCamera;
+$('photoInput').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) scanPhoto(file); };
+$('search').oninput = render;
+$('btnAdd').onclick = () => itemForm(null);
+$('importInput').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
+$('btnTemplate').onclick = downloadTemplate;
+$('btnXlsx').onclick = () => exportFile('xlsx');
+$('btnCsv').onclick = () => exportFile('csv');
+$('btnReset').onclick = () => {
+  if (!items.length) return toast('Data sudah kosong');
+  confirmBox('Reset Data', `Hapus semua ${items.length} barang? Tindakan ini tidak bisa dibatalkan.`, 'Hapus semua', () => { items = []; save(); render(); });
+};
+$('btnSound').onclick = () => { sound = !sound; $('btnSound').textContent = 'Suara: ' + (sound ? 'Aktif' : 'Mati'); beep(); };
+document.addEventListener('touchend', unlockAudio, { passive: true });
+window.addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });
+
+if (isIOS && !isStandalone) {
+  let hidden = false;
+  try { hidden = localStorage.getItem('stokBarcode.iosHint') === '1'; } catch (e) {}
+  $('iosHint').hidden = hidden;
+  $('iosHintClose').onclick = () => { $('iosHint').hidden = true; try { localStorage.setItem('stokBarcode.iosHint', '1'); } catch (e) {} };
+}
+load();
+render();
+focusScan();
+
+const missing = [['tailwind', 'tampilan'], ['XLSX', 'Excel'], ['JsBarcode', 'barcode'], ['Html5Qrcode', 'kamera']].filter(([name]) => !window[name]).map(m => m[1]);
+if (missing.length) { $('libWarn').hidden = false; $('libWarn').textContent = `Gagal memuat: ${missing.join(', ')}. Sambungkan internet lalu muat ulang.`; }
+</script>
+</body>
+</html>
